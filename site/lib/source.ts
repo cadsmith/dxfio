@@ -14,6 +14,8 @@ const docs = defineDocs({
   dir: '../docs',
   docs: {
     files: ['guide/*.md', 'tutorials/*.md', 'concepts/*.md'],
+    // Every page loaded up front, as fumadocs-mdx 15 did: the pages read a page's toc and structured data directly.
+    async: false,
     schema: pageSchema,
     // A string, not the component form: that imports fumadocs-core/server, which docs/ cannot resolve outside the site.
     postprocess: { includeProcessedMarkdown: { output: 'string' } },
@@ -22,8 +24,17 @@ const docs = defineDocs({
   meta: { files: ['meta.json', '*/meta.json'], schema: metaSchema },
 })
 
-// The home page's install and example, which the examples script also builds and runs.
-export const home = defineCollections({ type: 'doc', dir: '../docs', files: ['home.md'], schema: pageSchema, mdxOptions })
+// The home page's install and example, which the examples script also builds and runs. It needs no processed Markdown,
+// which fumadocs-mdx 16 adds to every collection unless told not to.
+export const home = defineCollections({
+  type: 'doc',
+  dir: '../docs',
+  files: ['home.md'],
+  async: false,
+  schema: pageSchema,
+  postprocess: { includeProcessedMarkdown: false },
+  mdxOptions,
+})
 
 export const source = loader({ baseUrl: '/', url: pageUrl, source: docs.toFumadocsSource(), plugins: [] })
 
