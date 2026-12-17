@@ -276,6 +276,103 @@ namespace DxfIO::Edit
     CHECK(Seed(drawing)      == Handle{.Value = 0x5001});
   }
 
+  TEST_CASE("edit: refuse a supplied entity handle already held by the drawing")
+  {
+    Drawing    drawing = Create();
+    const auto held    = Add(drawing, Entities::Line{});
+    REQUIRE(held);
+    const Handle   before = Seed(drawing);
+    Entities::Line line{};
+    line.Record.Base.Self = *held;
+    const auto added      = Add(drawing, line);
+    CHECK(drawing.Entities.size() == 1);
+    CHECK(Seed(drawing)           == before);
+    REQUIRE_FALSE(added);
+    CHECK(added.error().Code == FailureCode::Exists);
+  }
+
+  TEST_CASE("edit: refuse a supplied table record handle already held by an entity")
+  {
+    Drawing    drawing = Create();
+    const auto held    = Add(drawing, Entities::Line{});
+    REQUIRE(held);
+    const Handle before    = Seed(drawing);
+    const auto   count     = drawing.Layer.Records.size();
+    auto         layer     = Named("Walls");
+    layer.Record.Base.Self = *held;
+    const auto added       = Add(drawing, layer);
+    CHECK(drawing.Layer.Records.size() == count);
+    CHECK(Seed(drawing) == before);
+    REQUIRE_FALSE(added);
+    CHECK(added.error().Code == FailureCode::Exists);
+  }
+
+  TEST_CASE("edit: a draw order key is not a record handle")
+  {
+    Drawing    drawing = Create();
+    const auto entity  = Add(drawing, Entities::Line{});
+    REQUIRE(entity);
+    const Handle           key{.Value = 0x5000};
+    Objects::SortEntsTable order{};
+    order.Entries.push_back(Objects::SortEntsTables::Entry{.Entity = *entity, .Key = key});
+    drawing.Objects.emplace_back(order);
+    std::erase_if(drawing.Header,
+                  [](const Header::Variable &one) -> bool { return one.Name == "$HANDSEED"; });
+    CHECK(Add(drawing, Entities::Line{}) == Handle{.Value = key.Value + 1});
+    auto layer             = Named("Walls");
+    layer.Record.Base.Self = key;
+    CHECK(Add(drawing, layer) == key);
+  }
+
+  TEST_CASE("edit: refuse repeated handles inside an incoming entity")
+  {
+    Drawing            drawing = Create();
+    const Handle       before  = Seed(drawing);
+    Entities::Polyline polyline{};
+    polyline.Record.Base.Self = before;
+    polyline.Vertices.Children.resize(1);
+    polyline.Vertices.Children.front().Record.Base.Self = before;
+    const auto added                                    = Add(drawing, polyline);
+    CHECK(drawing.Entities.empty());
+    CHECK(Seed(drawing) == before);
+    REQUIRE_FALSE(added);
+    CHECK(added.error().Code == FailureCode::Exists);
+  }
+
+  TEST_CASE("edit: a generated handle skips a handle supplied by an incoming child")
+  {
+    Drawing            drawing  = Create();
+    const Handle       supplied = Seed(drawing);
+    Entities::Polyline polyline{};
+    polyline.Vertices.Children.resize(1);
+    polyline.Vertices.Children.front().Record.Base.Self = supplied;
+    const auto added                                    = Add(drawing, polyline);
+    REQUIRE(added);
+    CHECK(*added != supplied);
+    const auto &kept = std::get<Entities::Polyline>(drawing.Entities.back());
+    CHECK(kept.Vertices.Children.front().Record.Base.Self  == supplied);
+    CHECK(kept.Vertices.Children.front().Record.Base.Owner == *added);
+    REQUIRE(kept.Vertices.Closing);
+    const Handle closing = (**kept.Vertices.Closing).Record.Base.Self;
+    CHECK(closing != supplied);
+    CHECK(closing != *added);
+  }
+
+  TEST_CASE("edit: refuse an incoming sequence that runs out of handles")
+  {
+    Drawing      drawing = Create();
+    const Handle supplied{.Value = std::numeric_limits<std::uint64_t>::max() - 1};
+    std::ranges::find(drawing.Header, "$HANDSEED", &Header::Variable::Name)->Values.front().Value =
+        supplied;
+    Entities::Polyline polyline{};
+    polyline.Record.Base.Self = supplied;
+    const auto added          = Add(drawing, polyline);
+    CHECK(drawing.Entities.empty());
+    CHECK(Seed(drawing) == supplied);
+    REQUIRE_FALSE(added);
+    CHECK(added.error().Code == FailureCode::Refused);
+  }
+
   TEST_CASE("edit: an entity added to a block is owned by the block's record")
   {
     Drawing    drawing = Create();

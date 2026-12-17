@@ -9,7 +9,9 @@ namespace DxfIO
 {
   Seed::Seed(Handle first) : m_Next(first) {}
 
-  Seed::Seed(std::vector<Handle> used) : m_Next{.Value = 1}, m_Used(std::move(used))
+  Seed::Seed(std::vector<Handle> used) : Seed(Handle{.Value = 1}, std::move(used)) {}
+
+  Seed::Seed(Handle first, std::vector<Handle> used) : m_Next{first}, m_Used{std::move(used)}
   {
     std::ranges::sort(m_Used);
   }
