@@ -309,14 +309,14 @@ namespace DxfIO::Edit
 
   TEST_CASE("edit: a draw order key is not a record handle")
   {
-    Drawing               drawing = Create();
-    const auto            entity  = Add(drawing, Entities::Line{});
+    Drawing    drawing = Create();
+    const auto entity  = Add(drawing, Entities::Line{});
     REQUIRE(entity);
     const Handle           key{.Value = 0x5000};
     Objects::SortEntsTable order{};
     order.Entries.push_back(Objects::SortEntsTables::Entry{.Entity = *entity, .Key = key});
     drawing.Objects.emplace_back(order);
-    auto layer = Named("Walls");
+    auto layer             = Named("Walls");
     layer.Record.Base.Self = key;
     CHECK(Add(drawing, layer) == key);
   }

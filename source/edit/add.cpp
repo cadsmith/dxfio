@@ -98,14 +98,16 @@ namespace DxfIO::Edit
       Handle clash{};
       if (!used.empty())
       {
-        Held(drawing,
-             [used, &clash](Handle one) -> void
-             {
-               if (!clash && std::ranges::binary_search(used, one))
-               {
-                 clash = one;
-               }
-             });
+        Held(
+            drawing,
+            [used, &clash](Handle one) -> void
+            {
+              if (!clash && std::ranges::binary_search(used, one))
+              {
+                clash = one;
+              }
+            },
+            HeldKind::Identities);
       }
       return clash;
     }

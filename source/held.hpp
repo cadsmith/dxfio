@@ -12,6 +12,12 @@
 
 namespace DxfIO
 {
+  enum class HeldKind
+  {
+    All,        /**< Include sort-order operands when choosing a fresh number. */
+    Identities, /**< Only the identities of actual records.                    */
+  };
+
   /**
    *  Calls visit with the handle of each vertex or attribute a sequence holds, and of its SEQEND.
    */
@@ -65,12 +71,16 @@ namespace DxfIO
   }
 
   /**
-   *  Calls visit with the handle of an object, and with the entities and sort keys of a draw order.
+   *  Calls visit with the object's handle, and with draw order operands in All mode.
    */
   template <class VisitT>
-  void Held(const Object &one, const VisitT &visit)
+  void Held(const Object &one, const VisitT &visit, HeldKind kind = HeldKind::All)
   {
     visit(Objects::Based(one).Self);
+    if (kind == HeldKind::Identities)
+    {
+      return;
+    }
     if (const auto *order = std::get_if<Objects::SortEntsTable>(&one))
     {
       for (const Objects::SortEntsTables::Entry &entry : order->Entries)
@@ -83,10 +93,10 @@ namespace DxfIO
 
   /**
    *  Calls visit with every handle the drawing holds: of its table heads and records, its blocks,
-   *  its entities and what they carry, its objects, and the handles a draw order names.
+   *  its entities and what they carry, its objects, and, in All mode, draw order operands.
    */
   template <class VisitT>
-  void Held(const Drawing &from, const VisitT &visit)
+  void Held(const Drawing &from, const VisitT &visit, HeldKind kind = HeldKind::All)
   {
     Held(from.VPort, visit);
     Held(from.LType, visit);
@@ -116,7 +126,7 @@ namespace DxfIO
     }
     for (const Object &one : from.Objects)
     {
-      Held(one, visit);
+      Held(one, visit, kind);
     }
   }
 } // namespace DxfIO
