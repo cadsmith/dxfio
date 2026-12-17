@@ -307,6 +307,20 @@ namespace DxfIO::Edit
     CHECK(added.error().Code == FailureCode::Exists);
   }
 
+  TEST_CASE("edit: a draw order key is not a record handle")
+  {
+    Drawing               drawing = Create();
+    const auto            entity  = Add(drawing, Entities::Line{});
+    REQUIRE(entity);
+    const Handle           key{.Value = 0x5000};
+    Objects::SortEntsTable order{};
+    order.Entries.push_back(Objects::SortEntsTables::Entry{.Entity = *entity, .Key = key});
+    drawing.Objects.emplace_back(order);
+    auto layer = Named("Walls");
+    layer.Record.Base.Self = key;
+    CHECK(Add(drawing, layer) == key);
+  }
+
   TEST_CASE("edit: refuse repeated handles inside an incoming entity")
   {
     Drawing            drawing = Create();
