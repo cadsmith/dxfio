@@ -8,11 +8,12 @@
 #include "dxfio/entities/sequence.hpp"
 #include "dxfio/handle.hpp"
 
+#include <cstdint>
 #include <variant>
 
 namespace DxfIO
 {
-  enum class HeldKind
+  enum class HeldKind : std::uint8_t
   {
     All,        /**< Include sort-order operands when choosing a fresh number. */
     Identities, /**< Only the identities of actual records.                    */
@@ -73,20 +74,19 @@ namespace DxfIO
   /**
    *  Calls visit with the object's handle, and with draw order operands in All mode.
    */
-  template <class VisitT>
-  void Held(const Object &one, const VisitT &visit, HeldKind kind = HeldKind::All)
+  template <HeldKind Kind = HeldKind::All, class VisitT>
+  void Held(const Object &one, const VisitT &visit)
   {
     visit(Objects::Based(one).Self);
-    if (kind == HeldKind::Identities)
+    if constexpr (Kind == HeldKind::All)
     {
-      return;
-    }
-    if (const auto *order = std::get_if<Objects::SortEntsTable>(&one))
-    {
-      for (const Objects::SortEntsTables::Entry &entry : order->Entries)
+      if (const auto *order = std::get_if<Objects::SortEntsTable>(&one))
       {
-        visit(entry.Entity);
-        visit(entry.Key.value_or(Handle{}));
+        for (const Objects::SortEntsTables::Entry &entry : order->Entries)
+        {
+          visit(entry.Entity);
+          visit(entry.Key.value_or(Handle{}));
+        }
       }
     }
   }
@@ -95,8 +95,8 @@ namespace DxfIO
    *  Calls visit with every handle the drawing holds: of its table heads and records, its blocks,
    *  its entities and what they carry, its objects, and, in All mode, draw order operands.
    */
-  template <class VisitT>
-  void Held(const Drawing &from, const VisitT &visit, HeldKind kind = HeldKind::All)
+  template <HeldKind Kind = HeldKind::All, class VisitT>
+  void Held(const Drawing &from, const VisitT &visit)
   {
     Held(from.VPort, visit);
     Held(from.LType, visit);
@@ -126,7 +126,7 @@ namespace DxfIO
     }
     for (const Object &one : from.Objects)
     {
-      Held(one, visit, kind);
+      Held<Kind>(one, visit);
     }
   }
 } // namespace DxfIO

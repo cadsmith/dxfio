@@ -316,6 +316,9 @@ namespace DxfIO::Edit
     Objects::SortEntsTable order{};
     order.Entries.push_back(Objects::SortEntsTables::Entry{.Entity = *entity, .Key = key});
     drawing.Objects.emplace_back(order);
+    std::erase_if(drawing.Header,
+                  [](const Header::Variable &one) -> bool { return one.Name == "$HANDSEED"; });
+    CHECK(Add(drawing, Entities::Line{}) == Handle{.Value = key.Value + 1});
     auto layer             = Named("Walls");
     layer.Record.Base.Self = key;
     CHECK(Add(drawing, layer) == key);
