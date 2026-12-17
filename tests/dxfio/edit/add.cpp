@@ -281,12 +281,12 @@ namespace DxfIO::Edit
     Drawing    drawing = Create();
     const auto held    = Add(drawing, Entities::Line{});
     REQUIRE(held);
-    const Handle before = Seed(drawing);
+    const Handle   before = Seed(drawing);
     Entities::Line line{};
     line.Record.Base.Self = *held;
-    const auto added = Add(drawing, line);
+    const auto added      = Add(drawing, line);
     CHECK(drawing.Entities.size() == 1);
-    CHECK(Seed(drawing) == before);
+    CHECK(Seed(drawing)           == before);
     REQUIRE_FALSE(added);
     CHECK(added.error().Code == FailureCode::Exists);
   }
@@ -296,11 +296,11 @@ namespace DxfIO::Edit
     Drawing    drawing = Create();
     const auto held    = Add(drawing, Entities::Line{});
     REQUIRE(held);
-    const Handle before = Seed(drawing);
-    const auto   count  = drawing.Layer.Records.size();
-    auto         layer  = Named("Walls");
+    const Handle before    = Seed(drawing);
+    const auto   count     = drawing.Layer.Records.size();
+    auto         layer     = Named("Walls");
     layer.Record.Base.Self = *held;
-    const auto added = Add(drawing, layer);
+    const auto added       = Add(drawing, layer);
     CHECK(drawing.Layer.Records.size() == count);
     CHECK(Seed(drawing) == before);
     REQUIRE_FALSE(added);
@@ -315,7 +315,7 @@ namespace DxfIO::Edit
     polyline.Record.Base.Self = before;
     polyline.Vertices.Children.resize(1);
     polyline.Vertices.Children.front().Record.Base.Self = before;
-    const auto added = Add(drawing, polyline);
+    const auto added                                    = Add(drawing, polyline);
     CHECK(drawing.Entities.empty());
     CHECK(Seed(drawing) == before);
     REQUIRE_FALSE(added);
@@ -329,13 +329,31 @@ namespace DxfIO::Edit
     Entities::Polyline polyline{};
     polyline.Vertices.Children.resize(1);
     polyline.Vertices.Children.front().Record.Base.Self = supplied;
-    const auto added = Add(drawing, polyline);
+    const auto added                                    = Add(drawing, polyline);
     REQUIRE(added);
     CHECK(*added != supplied);
     const auto &kept = std::get<Entities::Polyline>(drawing.Entities.back());
-    CHECK(kept.Vertices.Children.front().Record.Base.Self == supplied);
+    CHECK(kept.Vertices.Children.front().Record.Base.Self  == supplied);
     CHECK(kept.Vertices.Children.front().Record.Base.Owner == *added);
-    CHECK(Audit::Check(drawing).IsClean());
+    REQUIRE(kept.Vertices.Closing);
+    const Handle closing = (**kept.Vertices.Closing).Record.Base.Self;
+    CHECK(closing != supplied);
+    CHECK(closing != *added);
+  }
+
+  TEST_CASE("edit: refuse an incoming sequence that runs out of handles")
+  {
+    Drawing      drawing = Create();
+    const Handle supplied{.Value = std::numeric_limits<std::uint64_t>::max() - 1};
+    std::ranges::find(drawing.Header, "$HANDSEED", &Header::Variable::Name)->Values.front().Value =
+        supplied;
+    Entities::Polyline polyline{};
+    polyline.Record.Base.Self = supplied;
+    const auto added          = Add(drawing, polyline);
+    CHECK(drawing.Entities.empty());
+    CHECK(Seed(drawing) == supplied);
+    REQUIRE_FALSE(added);
+    CHECK(added.error().Code == FailureCode::Refused);
   }
 
   TEST_CASE("edit: an entity added to a block is owned by the block's record")

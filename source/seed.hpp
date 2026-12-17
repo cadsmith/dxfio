@@ -26,6 +26,11 @@ namespace DxfIO
      */
     explicit Seed(std::vector<Handle> used);
 
+    /**
+     *  Takes handles from first, skipping those already in use.
+     */
+    Seed(Handle first, std::vector<Handle> used);
+
     auto Take() -> Handle;
 
     [[nodiscard]] auto Next() const -> Handle;

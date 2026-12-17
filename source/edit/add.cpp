@@ -1,6 +1,7 @@
 #include "dxfio/edit/add.hpp"
 
 #include "entities/io.hpp"
+#include "held.hpp"
 #include "masked.hpp"
 #include "seeding.hpp"
 
@@ -9,9 +10,11 @@
 #include <algorithm>
 #include <concepts>
 #include <format>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace DxfIO::Edit
 {
@@ -90,16 +93,67 @@ namespace DxfIO::Edit
       }
     }
 
+    auto Clash(const Drawing &drawing, std::span<const Handle> used) -> Handle
+    {
+      Handle clash{};
+      if (!used.empty())
+      {
+        Held(drawing,
+             [used, &clash](Handle one) -> void
+             {
+               if (!clash && std::ranges::binary_search(used, one))
+               {
+                 clash = one;
+               }
+             });
+      }
+      return clash;
+    }
+
+    auto Taken(Handle one) -> std::unexpected<Failure>
+    {
+      return std::unexpected{Failure{.Code = FailureCode::Exists,
+                                     .What = std::format("handle {} exists", HexOf(one))}};
+    }
+
     auto Owned(Drawing &drawing, Entity &one, Handle owner) -> std::expected<Handle, Failure>
     {
-      return Seeded(drawing).transform(
-          [&drawing, &one, owner](Seed handles) -> Handle
-          {
-            Closed(one);
-            Entities::Own(one, handles, owner);
-            Moved(drawing, std::max(handles.Next(), After(Entities::Top(one))));
-            return BaseOf(one).Self;
-          });
+      std::vector<Handle> used;
+      Held(one,
+           [&used](Handle self) -> void
+           {
+             if (self)
+             {
+               used.push_back(self);
+             }
+           });
+      std::ranges::sort(used);
+      if (const auto repeat = std::ranges::adjacent_find(used); repeat != used.end())
+      {
+        return Taken(*repeat);
+      }
+      if (const Handle clash = Clash(drawing, used))
+      {
+        return Taken(clash);
+      }
+      const auto first = Seeded(drawing);
+      if (!first)
+      {
+        return std::unexpected{first.error()};
+      }
+
+      Seed handles{first->Next(), std::move(used)};
+      Closed(one);
+      Entities::Own(one, handles, owner);
+      bool missing = false;
+      Held(one, [&missing](Handle self) -> void { missing |= !self; });
+      if (missing)
+      {
+        return std::unexpected{
+            Failure{.Code = FailureCode::Refused, .What = "no handle left past the last one"}};
+      }
+      Moved(drawing, std::max(handles.Next(), After(Entities::Top(one))));
+      return BaseOf(one).Self;
     }
 
     template <auto Member, class RecordT>
@@ -120,6 +174,11 @@ namespace DxfIO::Edit
               Failure{.Code = FailureCode::Exists,
                       .What = std::format("{} {} exists", kind, one.Record.Name)}};
         }
+      }
+      const Handle supplied = one.Record.Base.Self;
+      if (supplied && Clash(drawing, std::span{&supplied, 1}))
+      {
+        return Taken(supplied);
       }
       return Seeded(drawing).transform(
           [&drawing, &table, &one](Seed handles) -> Handle
